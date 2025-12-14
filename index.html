@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>محاكي تجميع الحاسب | PC Builder</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --board-color: #16213e;
+            --slot-color: #0f3460;
+            --accent: #e94560;
+            --text: #ffffff;
+            --success: #00b894;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; user-select: none; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* رأس اللعبة */
+        .header {
+            padding: 1rem;
+            background: rgba(0,0,0,0.3);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        .status { font-weight: bold; font-size: 1.1rem; }
+        .score-badge { background: var(--accent); padding: 0.2rem 0.8rem; border-radius: 20px; }
+
+        /* منطقة اللوحة الأم (ساحة اللعب) */
+        .workbench {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            background-image: radial-gradient(#2a2a4a 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .motherboard {
+            width: 340px;
+            height: 400px;
+            background: var(--board-color);
+            border: 4px solid #333;
+            border-radius: 10px;
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            display: grid;
+            grid-template-rows: repeat(4, 1fr);
+            grid-template-columns: repeat(4, 1fr);
+            padding: 10px;
+        }
+
+        /* أماكن التركيب (Slots) */
+        .slot {
+            background: var(--slot-color);
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.3);
+            transition: all 0.3s;
+            position: absolute;
+            cursor: pointer;
+        }
+
+        .slot.active { border-color: var(--accent); background: rgba(233, 69, 96, 0.2); animation: pulse 1s infinite; }
+        .slot.filled { border-style: solid; border-color: var(--success); background: var(--success); color: white; opacity: 0.8; }
+
+        /* تحديد مواضع القطع (CSS Grid Positioning محاكاة) */
+        /* المعالج */
+        #slot-cpu { top: 40px; left: 110px; width: 100px; height: 100px; }
+        /* الرامات */
+        #slot-ram { top: 40px; right: 30px; width: 40px; height: 180px; }
+        /* كارت الشاشة */
+        #slot-gpu { bottom: 80px; left: 20px; width: 200px; height: 40px; }
+        /* البطارية */
+        #slot-bat { bottom: 20px; right: 20px; width: 50px; height: 50px; border-radius: 50%; }
+        /* الجسر الشمالي */
+        #slot-north { top: 160px; left: 120px; width: 80px; height: 60px; }
+
+        /* شريط الأدوات (القطع) */
+        .inventory {
+            height: 140px;
+            background: #111;
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            overflow-x: auto;
+            gap: 15px;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+        }
+
+        .part {
+            min-width: 90px;
+            height: 100px;
+            background: #222;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 2px solid #444;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .part img { width: 50px; height: 50px; margin-bottom: 5px; }
+        .part span { font-size: 0.8rem; color: #aaa; text-align: center;}
+        
+        .part.selected { border-color: var(--accent); background: #333; transform: translateY(-10px); box-shadow: 0 5px 15px var(--accent); }
+        .part.installed { opacity: 0.2; pointer-events: none; transform: scale(0.9); }
+
+        /* رسائل التنبيه */
+        .toast {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 20px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            z-index: 100;
+            border: 2px solid var(--accent);
+        }
+        .toast h2 { color: var(--accent); margin-bottom: 10px; }
+        .btn-restart { background: var(--success); color: white; border: none; padding: 10px 20px; border-radius: 5px; margin-top: 10px; font-size: 1.1rem; }
+
+        @keyframes pulse { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        
+        /* رموز تعبيرية كبديل للصور للحفاظ على الكود في ملف واحد */
+        .icon { font-size: 2.5rem; }
+
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div>المهمة: <span style="color: var(--accent)">جمع الجهاز</span></div>
+        <div class="score-box">التقدم: <span id="progress" class="score-badge">0/5</span></div>
+    </div>
+
+    <div class="workbench">
+        <div class="motherboard">
+            <div style="position: absolute; top:10px; left:10px; color:#aaa; font-size:0.8rem;">Motherboard</div>
+            
+            <div id="slot-cpu" class="slot" onclick="placePart('cpu')">Socket</div>
+            <div id="slot-ram" class="slot" onclick="placePart('ram')">DIMM Slots</div>
+            <div id="slot-north" class="slot" onclick="placePart('north')">Northbridge</div>
+            <div id="slot-gpu" class="slot" onclick="placePart('gpu')">PCI / AGP</div>
+            <div id="slot-bat" class="slot" onclick="placePart('bat')">CMOS</div>
+        </div>
+    </div>
+
+    <div class="inventory" id="inventory">
+        <div class="part" id="part-cpu" onclick="selectPart('cpu')">
+            <div class="icon">🔲</div>
+            <span>المعالج (CPU)</span>
+        </div>
+        <div class="part" id="part-ram" onclick="selectPart('ram')">
+            <div class="icon">📼</div>
+            <span>الذاكرة (RAM)</span>
+        </div>
+        <div class="part" id="part-north" onclick="selectPart('north')">
+            <div class="icon">⬛</div>
+            <span>الجسر الشمالي</span>
+        </div>
+        <div class="part" id="part-bat" onclick="selectPart('bat')">
+            <div class="icon">🔋</div>
+            <span>بطارية CMOS</span>
+        </div>
+        <div class="part" id="part-gpu" onclick="selectPart('gpu')">
+            <div class="icon">📟</div>
+            <span>كارت الشاشة</span>
+        </div>
+    </div>
+
+    <div id="win-msg" class="toast">
+        <h2>🎉 مبروك يا هندسة!</h2>
+        <p>تم تجميع الجهاز بنجاح وجاهز للعمل.</p>
+        <button class="btn-restart" onclick="location.reload()">تجميع جهاز آخر</button>
+    </div>
+
+    <div id="error-msg" class="toast" style="border-color: red;">
+        <h2 style="color: red;">❌ مكان خاطئ!</h2>
+        <p id="error-text">هذه القطعة لا تركب هنا.</p>
+        <button class="btn-restart" style="background: #333;" onclick="hideError()">حاول تاني</button>
+    </div>
+
+    <script>
+        let selectedPartType = null;
+        let installedCount = 0;
+        const totalParts = 5;
+
+        // دالة اختيار القطعة من الشريط السفلي
+        function selectPart(type) {
+            // إزالة التحديد السابق
+            document.querySelectorAll('.part').forEach(p => p.classList.remove('selected'));
+            
+            const partElement = document.getElementById('part-' + type);
+            if (partElement.classList.contains('installed')) return; // لا يمكن اختيار قطعة مركبة
+
+            // تحديد القطعة الجديدة
+            partElement.classList.add('selected');
+            selectedPartType = type;
+
+            // تلميح بصري: وميض الأماكن الفارغة (اختياري)
+            document.querySelectorAll('.slot').forEach(s => s.classList.add('active'));
+        }
+
+        // دالة وضع القطعة في المكان على اللوحة
+        function placePart(slotType) {
+            if (!selectedPartType) {
+                alert("اختر قطعة من الأسفل أولاً!");
+                return;
+            }
+
+            const slot = document.getElementById('slot-' + slotType);
+            if (slot.classList.contains('filled')) return; // المكان مشغول
+
+            if (selectedPartType === slotType) {
+                // تركيب ناجح
+                // 1. تحديث شكل المكان (Slot)
+                slot.classList.add('filled');
+                slot.innerHTML = getIcon(selectedPartType); // وضع الأيقونة داخل المكان
+                slot.style.border = "2px solid #00b894";
+                
+                // 2. تحديث القطعة في المخزن
+                const part = document.getElementById('part-' + selectedPartType);
+                part.classList.remove('selected');
+                part.classList.add('installed');
+
+                // 3. إعادة تعيين المتغيرات
+                selectedPartType = null;
+                document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+
+                // 4. زيادة النقاط
+                installedCount++;
+                document.getElementById('progress').innerText = `${installedCount}/${totalParts}`;
+
+                // 5. فحص الفوز
+                if (installedCount === totalParts) {
+                    setTimeout(() => {
+                        document.getElementById('win-msg').style.display = 'block';
+                        createConfetti(); // احتفال
+                    }, 500);
+                }
+
+            } else {
+                // تركيب خاطئ
+                showError();
+            }
+        }
+
+        function getIcon(type) {
+            switch(type) {
+                case 'cpu': return '🔲';
+                case 'ram': return '📼';
+                case 'north': return '⬛';
+                case 'gpu': return '📟';
+                case 'bat': return '🔋';
+                default: return '✅';
+            }
+        }
+
+        function showError() {
+            const msg = document.getElementById('error-msg');
+            msg.style.display = 'block';
+            // إخفاء تلقائي بعد ثانية ونصف
+            setTimeout(() => {
+                msg.style.display = 'none';
+            }, 1500);
+        }
+
+        function hideError() {
+            document.getElementById('error-msg').style.display = 'none';
+        }
+
+        // تأثير بسيط للاحتفال (Confetti)
+        function createConfetti() {
+            const colors = ['#00f2ff', '#7000ff', '#e94560', '#00b894'];
+            for(let i=0; i<50; i++) {
+                const div = document.createElement('div');
+                div.style.position = 'absolute';
+                div.style.left = Math.random() * window.innerWidth + 'px';
+                div.style.top = '-10px';
+                div.style.width = '10px';
+                div.style.height = '10px';
+                div.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                div.style.transition = 'top 3s ease-in, transform 3s';
+                document.body.appendChild(div);
+
+                setTimeout(() => {
+                    div.style.top = window.innerHeight + 'px';
+                    div.style.transform = `rotate(${Math.random() * 360}deg)`;
+                }, 100);
+            }
+        }
+
+    </script>
+</body>
+</html>
